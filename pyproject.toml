@@ -1,6 +1,6 @@
 [project]
 name = "vonk"
-version = "0.1.0"
+version = "0.2.0"
 description = "Tiny client for the local vonk LiteLLM gateway (chat, JSON, embeddings, images)."
 requires-python = ">=3.11"
 dependencies = ["httpx>=0.27"]

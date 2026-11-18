@@ -163,3 +163,42 @@ async def test_async_json_parses():
     )
     assert await v.json("x") == {"n": 1}
     await v.aclose()
+
+
+TOOLS = [{"type": "function", "function": {"name": "write_file", "parameters": {"type": "object"}}}]
+CALL = {"id": "c1", "type": "function",
+        "function": {"name": "write_file", "arguments": '{"path": "a.txt"}'}}
+
+
+def test_complete_sends_messages_and_tools_and_returns_the_message():
+    seen = {}
+
+    def handler(request):
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(200, json={"choices": [{"message": {
+            "role": "assistant", "content": "<think>plan</think>", "tool_calls": [CALL]}}]})
+
+    v = _mount(Vonk(), handler)
+    messages = [{"role": "user", "content": "make a.txt"}]
+    message = v.complete(messages, tools=TOOLS, model="code")
+    assert (seen["body"]["model"], seen["body"]["tools"]) == ("code", TOOLS)
+    assert seen["body"]["messages"] == messages
+    assert message["content"] == "" and message["tool_calls"] == [CALL]
+
+
+def test_complete_without_tools_has_an_empty_list_of_calls():
+    v = _mount(Vonk(), lambda r: httpx.Response(200, json=_chat("done")))
+    message = v.complete([{"role": "user", "content": "hi"}])
+    assert (message["content"], message["tool_calls"]) == ("done", [])
+    with pytest.raises(VonkError):
+        v.complete([], max_tokens=CONTEXT_LIMIT)
+
+
+async def test_async_complete():
+    v = AsyncVonk()
+    v._client = httpx.AsyncClient(
+        base_url=v.config.base_url, headers=v.config.headers,
+        transport=httpx.MockTransport(lambda r: httpx.Response(200, json=_chat("ok"))),
+    )
+    assert (await v.complete([{"role": "user", "content": "x"}]))["content"] == "ok"
+    await v.aclose()

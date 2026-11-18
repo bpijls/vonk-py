@@ -8,7 +8,9 @@ from ._core import (
     VonkError,
     chat_payload,
     clean,
+    complete_payload,
     content_of,
+    message_of,
     parse_json,
 )
 
@@ -78,6 +80,19 @@ class Vonk(_Base):
             max_tokens=max_tokens, temperature=temperature, json_mode=True,
         )
         return parse_json(content_of(self._post("/chat/completions", payload)))
+
+    def complete(
+        self, messages: list[dict], *, tools: list[dict] | None = None,
+        model: str | None = None, max_tokens: int = 2048, temperature: float = 0.2,
+    ) -> dict:
+        """One turn of a conversation, with optional OpenAI-style `tools`. Returns the
+        assistant message: `content` (cleaned of <think>) and `tool_calls` (a list, maybe
+        empty). Append it to `messages` as it is to continue the conversation."""
+        payload = complete_payload(
+            messages, tools=tools, model=model or self.config.chat_model,
+            max_tokens=max_tokens, temperature=temperature,
+        )
+        return message_of(self._post("/chat/completions", payload))
 
     def embed(self, texts: str | list[str], *, model: str | None = None) -> list[list[float]]:
         one = isinstance(texts, str)
@@ -149,6 +164,16 @@ class AsyncVonk(_Base):
             max_tokens=max_tokens, temperature=temperature, json_mode=True,
         )
         return parse_json(content_of(await self._post("/chat/completions", payload)))
+
+    async def complete(
+        self, messages: list[dict], *, tools: list[dict] | None = None,
+        model: str | None = None, max_tokens: int = 2048, temperature: float = 0.2,
+    ) -> dict:
+        payload = complete_payload(
+            messages, tools=tools, model=model or self.config.chat_model,
+            max_tokens=max_tokens, temperature=temperature,
+        )
+        return message_of(await self._post("/chat/completions", payload))
 
     async def embed(self, texts: str | list[str], *, model: str | None = None) -> list[list[float]]:
         one = isinstance(texts, str)

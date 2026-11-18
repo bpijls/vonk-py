@@ -7,7 +7,7 @@ each with its own retry policy, timeout and fence-stripping.
 ## Install
 
 ```
-vonk @ git+https://github.com/bpijls/vonk-py@v0.1.0
+vonk @ git+https://github.com/bpijls/vonk-py@v0.2.0
 ```
 
 ## Use
@@ -23,6 +23,17 @@ with Vonk() as v:
 ```
 
 `AsyncVonk` has the identical surface with `await`; close it with `aclose()`.
+
+For tool use (an agent loop), `complete()` takes a whole conversation and OpenAI-style
+tools and returns the assistant message, `content` cleaned of `<think>` and `tool_calls`
+always a list. Append it to the messages as it is, then one `{"role": "tool",
+"tool_call_id": ..., "content": ...}` per call, and call `complete()` again:
+
+```python
+message = v.complete(messages, tools=[...], model="code")
+for call in message["tool_calls"]:
+    ...   # call["function"]["name"], json.loads(call["function"]["arguments"])
+```
 
 ## Config
 

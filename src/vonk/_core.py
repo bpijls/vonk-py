@@ -109,6 +109,34 @@ def chat_payload(
     return payload
 
 
+def complete_payload(
+    messages: list[dict], *, tools: list[dict] | None, model: str, max_tokens: int,
+    temperature: float,
+) -> dict:
+    if max_tokens >= CONTEXT_LIMIT:
+        raise VonkError(
+            f"max_tokens={max_tokens} leaves no room for input; "
+            f"vonk caps input+output at {CONTEXT_LIMIT}."
+        )
+    payload = {"model": model, "messages": messages, "max_tokens": max_tokens,
+               "temperature": temperature}
+    if tools:
+        payload["tools"] = tools
+    return payload
+
+
+def message_of(data: dict) -> dict:
+    """The assistant message of a chat response, with `content` cleaned of <think> blocks
+    and `tool_calls` always a list."""
+    try:
+        message = dict(data["choices"][0]["message"])
+    except (KeyError, IndexError, TypeError) as exc:
+        raise VonkError(f"Unexpected chat response shape: {str(data)[:200]}") from exc
+    message["content"] = _THINK_RE.sub("", message.get("content") or "").strip()
+    message["tool_calls"] = message.get("tool_calls") or []
+    return message
+
+
 def content_of(data: dict) -> str:
     try:
         return data["choices"][0]["message"]["content"] or ""
