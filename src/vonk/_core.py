@@ -85,9 +85,20 @@ def parse_json(text: str) -> dict | list:
     raise VonkError(f"Model did not return JSON. Got: {cleaned[:200]!r}")
 
 
+def response_format(schema: dict | None) -> dict:
+    """JSON mode, or output that has to follow a JSON schema."""
+    if schema is None:
+        return {"type": "json_object"}
+    return {
+        "type": "json_schema",
+        "json_schema": {"name": "reply", "strict": True, "schema": schema},
+    }
+
+
 def chat_payload(
     prompt: str, *, system: str | None, model: str, max_tokens: int,
-    temperature: float, json_mode: bool,
+    temperature: float, json_mode: bool, schema: dict | None = None,
+    images: list[str] | None = None, seed: int | None = None,
 ) -> dict:
     if max_tokens >= CONTEXT_LIMIT:
         raise VonkError(
@@ -97,7 +108,11 @@ def chat_payload(
     messages = []
     if system:
         messages.append({"role": "system", "content": system})
-    messages.append({"role": "user", "content": prompt})
+    content: str | list[dict] = prompt
+    if images:
+        content = [{"type": "text", "text": prompt}]
+        content += [{"type": "image_url", "image_url": {"url": url}} for url in images]
+    messages.append({"role": "user", "content": content})
     payload = {
         "model": model,
         "messages": messages,
@@ -105,13 +120,15 @@ def chat_payload(
         "temperature": temperature,
     }
     if json_mode:
-        payload["response_format"] = {"type": "json_object"}
+        payload["response_format"] = response_format(schema)
+    if seed is not None:
+        payload["seed"] = seed
     return payload
 
 
 def complete_payload(
     messages: list[dict], *, tools: list[dict] | None, model: str, max_tokens: int,
-    temperature: float,
+    temperature: float, schema: dict | None = None, seed: int | None = None,
 ) -> dict:
     if max_tokens >= CONTEXT_LIMIT:
         raise VonkError(
@@ -122,6 +139,17 @@ def complete_payload(
                "temperature": temperature}
     if tools:
         payload["tools"] = tools
+    if schema is not None:
+        payload["response_format"] = response_format(schema)
+    if seed is not None:
+        payload["seed"] = seed
+    return payload
+
+
+def image_payload(prompt: str, *, model: str, size: str, seed: int | None = None) -> dict:
+    payload: dict = {"model": model, "prompt": prompt, "size": size}
+    if seed is not None:
+        payload["seed"] = seed
     return payload
 
 

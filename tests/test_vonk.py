@@ -202,3 +202,61 @@ async def test_async_complete():
     )
     assert (await v.complete([{"role": "user", "content": "x"}]))["content"] == "ok"
     await v.aclose()
+
+
+# --- optional arguments added in 0.3.0 --------------------------------------
+
+def _recorder(reply):
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, json=reply)
+
+    return seen, handler
+
+
+def test_new_arguments_are_left_out_of_requests_by_default():
+    seen, handler = _recorder({**_chat("{}"), "data": [{"url": "u"}]})
+    v = _mount(Vonk(), handler)
+    v.chat("hi")
+    v.json("hi")
+    v.complete([{"role": "user", "content": "hi"}])
+    v.image("a cat")
+    assert all("seed" not in body for body in seen)
+    assert [b.get("response_format") for b in seen] == [None, {"type": "json_object"}, None, None]
+    assert seen[1]["messages"] == [{"role": "user", "content": "hi"}]
+    assert seen[3] == {"model": "image", "prompt": "a cat", "size": "1024x1024"}
+
+
+def test_json_sends_schema_images_and_seed():
+    seen, handler = _recorder(_chat('{"ok": true}'))
+    schema = {"type": "object"}
+    assert _mount(Vonk(), handler).json("look", schema=schema, images=["data:x"], seed=0) == {"ok": True}
+    assert seen[0]["seed"] == 0      # 0 is a real seed, not "no seed"
+    assert seen[0]["response_format"]["type"] == "json_schema"
+    assert seen[0]["response_format"]["json_schema"]["schema"] == schema
+    assert seen[0]["messages"][0]["content"] == [
+        {"type": "text", "text": "look"},
+        {"type": "image_url", "image_url": {"url": "data:x"}},
+    ]
+
+
+def test_complete_and_image_send_the_seed():
+    seen, handler = _recorder({**_chat("{}"), "data": [{"b64_json": "abc"}]})
+    v = _mount(Vonk(), handler)
+    v.complete([{"role": "user", "content": "x"}], schema={"type": "object"}, seed=7)
+    assert v.image("a cat", seed=0) == "abc"
+    assert (seen[0]["seed"], seen[1]["seed"]) == (7, 0)
+    assert seen[0]["response_format"]["json_schema"]["strict"] is True
+
+
+async def test_async_sends_the_new_arguments_too():
+    seen, handler = _recorder({**_chat("{}"), "data": [{"url": "u"}]})
+    v = _mount(AsyncVonk(), handler)
+    await v.json("x", schema={"type": "object"}, images=["data:x"], seed=1)
+    await v.complete([{"role": "user", "content": "x"}], schema={"type": "object"}, seed=2)
+    await v.image("x", seed=3)
+    assert [b["seed"] for b in seen] == [1, 2, 3]
+    assert [b["response_format"]["type"] for b in seen[:2]] == ["json_schema"] * 2
+    await v.aclose()

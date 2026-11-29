@@ -10,6 +10,7 @@ from ._core import (
     clean,
     complete_payload,
     content_of,
+    image_payload,
     message_of,
     parse_json,
 )
@@ -72,25 +73,31 @@ class Vonk(_Base):
 
     def json(
         self, prompt: str, *, system: str | None = None, model: str | None = None,
-        max_tokens: int = 1024, temperature: float = 0.0,
+        max_tokens: int = 1024, temperature: float = 0.0, schema: dict | None = None,
+        images: list[str] | None = None, seed: int | None = None,
     ) -> dict | list:
-        """Ask for JSON and return it parsed. Raises VonkError if unparseable."""
+        """Ask for JSON and return it parsed. Raises VonkError if unparseable.
+
+        `schema` is a JSON schema the reply has to follow. `images` are URLs or data: URIs the
+        model should look at. The same `seed` makes a repeat more likely, not certain."""
         payload = chat_payload(
             prompt, system=system, model=model or self.config.chat_model,
             max_tokens=max_tokens, temperature=temperature, json_mode=True,
+            schema=schema, images=images, seed=seed,
         )
         return parse_json(content_of(self._post("/chat/completions", payload)))
 
     def complete(
         self, messages: list[dict], *, tools: list[dict] | None = None,
         model: str | None = None, max_tokens: int = 2048, temperature: float = 0.2,
+        schema: dict | None = None, seed: int | None = None,
     ) -> dict:
         """One turn of a conversation, with optional OpenAI-style `tools`. Returns the
         assistant message: `content` (cleaned of <think>) and `tool_calls` (a list, maybe
         empty). Append it to `messages` as it is to continue the conversation."""
         payload = complete_payload(
             messages, tools=tools, model=model or self.config.chat_model,
-            max_tokens=max_tokens, temperature=temperature,
+            max_tokens=max_tokens, temperature=temperature, schema=schema, seed=seed,
         )
         return message_of(self._post("/chat/completions", payload))
 
@@ -103,9 +110,13 @@ class Vonk(_Base):
         except (KeyError, TypeError) as exc:
             raise VonkError(f"Unexpected embeddings response: {str(data)[:200]}") from exc
 
-    def image(self, prompt: str, *, model: str | None = None, size: str = "1024x1024") -> str:
+    def image(
+        self, prompt: str, *, model: str | None = None, size: str = "1024x1024",
+        seed: int | None = None,
+    ) -> str:
         """Returns a URL or base64 payload, whichever the backend sent."""
-        payload = {"model": model or self.config.image_model, "prompt": prompt, "size": size}
+        payload = image_payload(
+            prompt, model=model or self.config.image_model, size=size, seed=seed)
         data = self._post("/images/generations", payload)
         try:
             item = data["data"][0]
@@ -157,21 +168,24 @@ class AsyncVonk(_Base):
 
     async def json(
         self, prompt: str, *, system: str | None = None, model: str | None = None,
-        max_tokens: int = 1024, temperature: float = 0.0,
+        max_tokens: int = 1024, temperature: float = 0.0, schema: dict | None = None,
+        images: list[str] | None = None, seed: int | None = None,
     ) -> dict | list:
         payload = chat_payload(
             prompt, system=system, model=model or self.config.chat_model,
             max_tokens=max_tokens, temperature=temperature, json_mode=True,
+            schema=schema, images=images, seed=seed,
         )
         return parse_json(content_of(await self._post("/chat/completions", payload)))
 
     async def complete(
         self, messages: list[dict], *, tools: list[dict] | None = None,
         model: str | None = None, max_tokens: int = 2048, temperature: float = 0.2,
+        schema: dict | None = None, seed: int | None = None,
     ) -> dict:
         payload = complete_payload(
             messages, tools=tools, model=model or self.config.chat_model,
-            max_tokens=max_tokens, temperature=temperature,
+            max_tokens=max_tokens, temperature=temperature, schema=schema, seed=seed,
         )
         return message_of(await self._post("/chat/completions", payload))
 
@@ -184,8 +198,12 @@ class AsyncVonk(_Base):
         except (KeyError, TypeError) as exc:
             raise VonkError(f"Unexpected embeddings response: {str(data)[:200]}") from exc
 
-    async def image(self, prompt: str, *, model: str | None = None, size: str = "1024x1024") -> str:
-        payload = {"model": model or self.config.image_model, "prompt": prompt, "size": size}
+    async def image(
+        self, prompt: str, *, model: str | None = None, size: str = "1024x1024",
+        seed: int | None = None,
+    ) -> str:
+        payload = image_payload(
+            prompt, model=model or self.config.image_model, size=size, seed=seed)
         data = await self._post("/images/generations", payload)
         try:
             item = data["data"][0]

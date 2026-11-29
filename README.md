@@ -7,7 +7,7 @@ each with its own retry policy, timeout and fence-stripping.
 ## Install
 
 ```
-vonk @ git+https://github.com/bpijls/vonk-py@v0.2.0
+vonk @ git+https://github.com/bpijls/vonk-py@v0.3.0
 ```
 
 ## Use
@@ -34,6 +34,18 @@ message = v.complete(messages, tools=[...], model="code")
 for call in message["tool_calls"]:
     ...   # call["function"]["name"], json.loads(call["function"]["arguments"])
 ```
+
+Optional since v0.3.0 (leave them out and requests are the same as before):
+
+```python
+v.json(prompt, schema={...}, images=["data:image/png;base64,..."], seed=7)
+v.complete(messages, schema={...}, seed=7)
+v.image(prompt, model="image-fast", seed=7)     # same seed, same picture
+```
+
+`schema` is a JSON schema that the reply has to follow. Image seeds need the vonk image
+service from 2026-11-29 or later; older versions ignore them. An engine or model update can
+change what a seed produces.
 
 ## Config
 
